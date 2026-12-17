@@ -121,7 +121,7 @@
       <label for="accessKey">PIN</label>
       <input id="accessKey" type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off" spellcheck="false" placeholder="Enter your MPS PIN">
       <div class="row"><button id="connectButton" class="primary" type="submit">Log in</button></div>
-      <p class="note">You stay logged in in this tab for 12 hours. Press "Log out" or close the tab when you finish, especially on a shared laptop.</p>
+      <p class="note">You are logged out automatically after 10 minutes without activity, and anything unsaved on screen is cleared. Press "Log out" or close the tab when you finish.</p>
     </form>
     <p id="connectStatus" class="status" role="status" aria-live="polite"></p>
   </header>
@@ -376,7 +376,7 @@
     let data = null;
     try { data = await response.json(); } catch (e) { /* no body */ }
     if (response.status === 401 && path !== "/api/connect") {
-      showLogin("Your login has expired. Please enter the PIN again.");
+      wipeAndShowLogin("You were logged out (10 minutes without activity). Please enter the PIN again.");
     }
     if (!response.ok) {
       const detail = data && data.detail;
@@ -409,6 +409,8 @@
       const data = await api("/api/connect", {});
       accessKey = data.token;
       saveToken(data.token);
+      lastActive = lastPing = Date.now();  // the 10-minute clock starts at login
+      api("/api/still-here", {}).catch(() => {});  // tells the home PC this page uses the 10-minute rule
       $("accessKey").value = "";
       $("loginPanel").classList.add("hidden");
       $("app").classList.remove("hidden");
@@ -447,6 +449,57 @@
     location.reload();
   });
   if (savedToken()) logIn(savedToken(), true);
+
+  // ---------- automatic logout after 10 minutes without activity ----------
+  // Reloading the page wipes every case detail from the screen and memory (leave no trace).
+  const IDLE_MS = 10 * 60 * 1000, WARN_MS = 9 * 60 * 1000, PING_MS = 2 * 60 * 1000;
+  const LOGOUT_NOTE = "mpsLogoutNote";  // only this message is kept, never case details
+  let lastActive = Date.now(), lastPing = Date.now(), loggingOut = false;
+
+  function wipeAndShowLogin(message) {
+    if (loggingOut) return;
+    loggingOut = true;
+    unsavedEdits = false;  // so the "leave page?" warning does not block the wipe
+    try { sessionStorage.setItem(LOGOUT_NOTE, message); } catch (e) { /* storage blocked */ }
+    showLogin(message);
+    location.reload();
+  }
+  try {
+    const note = sessionStorage.getItem(LOGOUT_NOTE);
+    if (note) { sessionStorage.removeItem(LOGOUT_NOTE); setStatus("connectStatus", note, "error"); }
+  } catch (e) { /* storage blocked */ }
+
+  const idleWarning = document.createElement("div");
+  idleWarning.className = "hidden";
+  idleWarning.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:1000;padding:14px;text-align:center;" +
+    "background:#a52b2b;color:#fff;font-weight:600";
+  idleWarning.textContent = "You will be logged out in 1 minute. Tap or press any key to stay logged in.";
+  document.body.appendChild(idleWarning);
+
+  function stillActive() {
+    if (!accessKey || loggingOut) return;
+    lastActive = Date.now();
+    idleWarning.classList.add("hidden");
+    if (Date.now() - lastPing > PING_MS) {
+      lastPing = Date.now();
+      api("/api/still-here", {}).catch(() => { /* a 401 is handled inside api() */ });
+    }
+  }
+  ["pointerdown", "keydown", "input", "scroll", "touchstart"].forEach((type) =>
+    document.addEventListener(type, stillActive, { passive: true, capture: true }));
+
+  function checkIdle() {
+    if (!accessKey || loggingOut) return;
+    const idle = Date.now() - lastActive;
+    if (idle >= IDLE_MS) {
+      api("/api/logout", {}).catch(() => {}).finally(() =>
+        wipeAndShowLogin("You were logged out (10 minutes without activity). Please enter the PIN again."));
+    } else {
+      idleWarning.classList.toggle("hidden", idle < WARN_MS);
+    }
+  }
+  setInterval(checkIdle, 5000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkIdle(); });  // phone/Mac woke up
 
   // Boxes open at full height for the first read; they can still be dragged smaller.
   function fitHeight(textarea) {
