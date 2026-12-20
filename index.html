@@ -82,6 +82,8 @@
     .trail-label { color: var(--muted); font-size: .82rem; font-weight: 700; margin-top: 10px; }
     .case-list { display: grid; gap: 6px; margin-top: 8px; max-height: 360px; overflow: auto; }
     .case-list button { text-align: left; font-weight: 400; width: 100%; }
+    .case-list .caserow { display: flex; gap: 6px; align-items: stretch; }
+    .case-list .caserow .remove { width: auto; flex: none; color: var(--danger); font-size: .85rem; }
     .case-list .when { color: var(--muted); font-size: .85rem; margin-right: 8px; }
     a { color: var(--primary); font-weight: 700; }
     .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1071,7 +1073,15 @@
         b.append(when, agencies, document.createTextNode((agencies.textContent ? " - " : "") + parts.join(" - ") +
           (c.versions > 1 ? " (" + c.versions + " versions)" : "") + (c.final ? " - final saved" : "")));
         b.addEventListener("click", () => openCase(c.case_id));
-        list.appendChild(b);
+        const row = document.createElement("div");
+        row.className = "caserow";
+        const x = document.createElement("button");
+        x.type = "button";
+        x.className = "remove";
+        x.textContent = "Remove";
+        x.addEventListener("click", () => removeCase(c.case_id, b.textContent));
+        row.append(b, x);
+        list.appendChild(row);
       });
       filterCases();
     } catch (e) {
@@ -1081,18 +1091,30 @@
   $("refreshCasesButton").addEventListener("click", loadCases);
   function filterCases() {
     const words = $("caseSearch").value.toLowerCase().split(/\s+/).filter(Boolean);
-    $("caseList").querySelectorAll("button").forEach((b) => {
-      const text = b.textContent.toLowerCase();
-      b.classList.toggle("hidden", !words.every((w) => text.includes(w)));
+    $("caseList").querySelectorAll(".caserow").forEach((row) => {
+      const text = row.firstChild.textContent.toLowerCase();
+      row.classList.toggle("hidden", !words.every((w) => text.includes(w)));
     });
     // Hide a month heading when none of its cases match.
     $("caseList").querySelectorAll(".month").forEach((h) => {
       let n = h.nextElementSibling, any = false;
-      while (n && n.tagName === "BUTTON") { if (!n.classList.contains("hidden")) any = true; n = n.nextElementSibling; }
+      while (n && n.classList.contains("caserow")) { if (!n.classList.contains("hidden")) any = true; n = n.nextElementSibling; }
       h.classList.toggle("hidden", !any);
     });
   }
   $("caseSearch").addEventListener("input", filterCases);
+
+  // Remove asks twice, and the case is only moved to the "Removed" folder on the home PC - never erased.
+  async function removeCase(id, title) {
+    if (!confirm("Remove this case from the list?\n\n" + title)) return;
+    if (!confirm("Are you sure? It will no longer show under Saved cases.\n(It is kept in the \"Removed\" folder on the home PC, so it can be put back.)")) return;
+    try {
+      await api("/api/cases/" + encodeURIComponent(id) + "/remove", {});
+      loadCases();
+    } catch (e) {
+      alert(e.message);
+    }
+  }
 
   async function openCase(id) {
     if (!okToLeave()) return;
