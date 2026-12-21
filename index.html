@@ -133,6 +133,7 @@
       <nav class="tabs" aria-label="Sections">
         <button type="button" class="tab on" data-tab="draftView">Draft</button>
         <button type="button" class="tab" data-tab="casesView">Saved cases</button>
+        <button type="button" class="tab" data-tab="vettedView">Vetted letters</button>
         <button type="button" class="tab" data-tab="guideView">Guide</button>
       </nav>
       <button id="logoutButton" type="button" class="small">Log out</button>
@@ -261,6 +262,32 @@
     </section>
     </div>
 
+    <!-- VETTED LETTERS BY OTHER WRITERS -->
+    <div id="vettedView" class="hidden">
+    <section class="panel">
+      <h2>Vetted letters</h2>
+      <p class="note">For approved letters written by others, to study what good letters look like. Paste one letter at a time. Everything stays on the home PC: nothing here is sent to the online AI. <span id="vettedCount"></span></p>
+      <label for="vettedRecipient">Recipient, as shown in the MPS system (optional)</label>
+      <input id="vettedRecipient" type="text" autocomplete="off" placeholder="e.g. M-CEO-HDB">
+      <label for="vettedLetter">The approved letter</label>
+      <textarea id="vettedLetter" autocomplete="off" spellcheck="false" style="min-height:220px" placeholder="Mr Tan appeals for ..."></textarea>
+      <div class="row" style="margin-top:10px">
+        <button id="vettedCheckButton" type="button" class="primary">Hide the details</button>
+        <button id="vettedClearButton" type="button">Skip this letter (keep nothing)</button>
+      </div>
+      <p id="vettedStatus" class="status" role="status" aria-live="polite"></p>
+      <div id="vettedResult" class="hidden">
+        <label>What will be filed for study</label>
+        <p class="note">Read it through. <b>Click any word that still identifies someone</b> (a name, a place, a number) and it is hidden everywhere in the letter. The original is kept on the home PC as well.</p>
+        <div id="vettedMasked" class="preview" style="max-height:none"></div>
+        <p id="vettedExtra" class="note"></p>
+        <div class="row" style="margin-top:10px">
+          <button id="vettedSaveButton" type="button" class="primary">File it</button>
+        </div>
+      </div>
+    </section>
+    </div>
+
     <!-- GUIDE -->
     <div id="guideView" class="hidden">
     <section class="panel cheatsheet">
@@ -303,12 +330,13 @@
 
   // ---------- tabs: Draft | Saved cases | Guide ----------
   function showTab(id) {
-    ["draftView", "casesView", "guideView"].forEach((v) => $(v).classList.toggle("hidden", v !== id));
+    ["draftView", "casesView", "vettedView", "guideView"].forEach((v) => $(v).classList.toggle("hidden", v !== id));
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === id));
     window.scrollTo({ top: 0 });
   }
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
     if (t.dataset.tab === "casesView") loadCases();
+    if (t.dataset.tab === "vettedView") vettedCountRefresh();
     showTab(t.dataset.tab);
   }));
 
@@ -1160,6 +1188,86 @@
       alert(e.message);
     }
   }
+
+  // ---------- vetted letters by other writers: masked and filed on the home PC, never sent online ----------
+  let vettedExtra = [];  // words the writer clicked because they were still showing
+  function vettedShowCount(n) { $("vettedCount").textContent = typeof n === "number" ? "Filed so far: " + n + "." : ""; }
+  async function vettedCountRefresh() {
+    try { vettedShowCount((await api("/api/vetted")).filed); } catch (e) { /* shown on the next action */ }
+  }
+  function vettedBody() {
+    return { letter: $("vettedLetter").value, recipient: $("vettedRecipient").value, extra: vettedExtra };
+  }
+  function vettedRender(masked) {
+    const box = $("vettedMasked");
+    box.innerHTML = "";
+    // Labels such as [RESIDENT] are shown marked; every other word can be clicked to hide it.
+    masked.split(/(\[[A-Z][A-Z0-9' \/-]*\]|\s+)/).forEach((part) => {
+      if (!part) return;
+      if (/^\s+$/.test(part)) { box.appendChild(document.createTextNode(part)); return; }
+      if (/^\[[A-Z]/.test(part)) { const m = document.createElement("mark"); m.textContent = part; box.appendChild(m); return; }
+      const word = part.replace(/^[^A-Za-z0-9#@]+|[^A-Za-z0-9]+$/g, "").replace(/['’]s$/i, "");
+      const span = document.createElement("span");
+      span.textContent = part;
+      if (word.length > 1) {
+        span.style.cursor = "pointer";
+        span.title = "Click to hide \"" + word + "\" everywhere in this letter";
+        span.addEventListener("click", () => { vettedExtra.push(word); vettedCheck(); });
+      }
+      box.appendChild(span);
+    });
+    const p = $("vettedExtra");
+    p.innerHTML = "";
+    if (vettedExtra.length) {
+      p.appendChild(document.createTextNode("Hidden by you (click one to bring it back): "));
+      vettedExtra.forEach((w, n) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "small"; b.textContent = w; b.style.marginRight = "6px";
+        b.addEventListener("click", () => { vettedExtra.splice(n, 1); vettedCheck(); });
+        p.appendChild(b);
+      });
+    }
+  }
+  async function vettedCheck() {
+    if ($("vettedLetter").value.trim().length < 20) { setStatus("vettedStatus", "Paste the letter first.", "error"); return; }
+    busy(true);
+    const stop = withTimer("vettedStatus", "Hiding the details on the home PC...");
+    try {
+      const data = await api("/api/vetted/check", vettedBody());
+      stop();
+      vettedRender(data.masked);
+      vettedShowCount(data.filed);
+      $("vettedResult").classList.remove("hidden");
+      setStatus("vettedStatus", data.resident_found ? "Check the masked letter below, then file it."
+        : "The first line is not \"Mr/Ms ... appeals for ...\", so the resident's name may still be showing. Click it below to hide it.", data.resident_found ? "" : "error");
+    } catch (e) {
+      stop();
+      setStatus("vettedStatus", e.message, "error");
+    } finally {
+      busy(false);
+    }
+  }
+  function vettedClear(message) {
+    vettedExtra = [];
+    $("vettedLetter").value = ""; $("vettedRecipient").value = "";
+    $("vettedMasked").innerHTML = ""; $("vettedExtra").innerHTML = "";
+    $("vettedResult").classList.add("hidden");
+    setStatus("vettedStatus", message || "");
+  }
+  $("vettedCheckButton").addEventListener("click", () => { vettedExtra = []; vettedCheck(); });
+  $("vettedClearButton").addEventListener("click", () => vettedClear("Skipped. Nothing was kept."));
+  $("vettedSaveButton").addEventListener("click", async () => {
+    busy(true);
+    try {
+      const data = await api("/api/vetted/save", vettedBody());
+      vettedClear("Filed on the home PC. Paste the next letter when ready.");
+      vettedShowCount(data.filed);
+    } catch (e) {
+      setStatus("vettedStatus", e.message, "error");
+    } finally {
+      busy(false);
+    }
+  });
 
   async function openCase(id) {
     if (!okToLeave()) return;
