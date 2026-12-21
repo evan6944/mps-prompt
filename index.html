@@ -884,10 +884,12 @@
     if (mode === "refine" && !okToLeave()) return;  // the refined draft replaces the letter on screen
     busy(true);
     const stop = withTimer("sendStatus", (auto ? "Nothing needs your attention, so drafting now... " : "Drafting... ") + "usually 10-40 seconds.");
+    // One id per click: if this request reaches the home PC more than once, it still makes one draft and one saved case.
+    const requestId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
     try {
       const data = mode === "refine"
-        ? await api("/api/refine", { case_id: currentCase, answers: $("answers").value, items })
-        : await api("/api/draft", { notes: draftText(), items, follow_up: followUpMode, follow_up_of: followUpOf, referral: $("referralTick").checked });
+        ? await api("/api/refine", { case_id: currentCase, answers: $("answers").value, items, request_id: requestId })
+        : await api("/api/draft", { notes: draftText(), items, follow_up: followUpMode, follow_up_of: followUpOf, referral: $("referralTick").checked, request_id: requestId });
       stop();
       setStatus("sendStatus", "");
       $("hidePanel").classList.add("hidden");
