@@ -214,8 +214,17 @@
       <div class="row">
         <button id="saveFinalButton" type="button" class="small">Save as final (my edited version)</button>
         <button id="followUpButton" type="button" class="small">Start a follow-up letter from this case</button>
+        <button id="showHiddenButton" type="button" class="small">Show what was hidden</button>
       </div>
       <p id="finalStatus" class="status" role="status" aria-live="polite"></p>
+
+      <div id="moreInfoBlock" class="letter-block hidden">
+        <div class="row between">
+          <label for="moreInfo">MORE INFO FROM RESIDENT (not used in the letter)</label>
+          <span id="moreInfoCopy"></span>
+        </div>
+        <textarea id="moreInfo" class="output" readonly></textarea>
+      </div>
 
       <details id="refineBox" class="fold">
         <summary>Refine with the resident's answers</summary>
@@ -587,13 +596,20 @@
     renderItems();
   }
 
-  function renderWarnings(list) {
+  // "needs": only the writer can settle these (red). "handled": already hidden by the home PC (quiet, for information).
+  function renderWarnings(needs, handled) {
     const box = $("warnings");
     box.innerHTML = "";
-    (list || []).forEach((w) => {
+    (needs || []).forEach((w) => {
       const p = document.createElement("p");
       p.className = "status error";
       p.textContent = "Check: " + w;
+      box.appendChild(p);
+    });
+    (handled || []).forEach((w) => {
+      const p = document.createElement("p");
+      p.className = "note";
+      p.textContent = "Note: " + w;
       box.appendChild(p);
     });
   }
@@ -745,14 +761,17 @@
       const data = await api("/api/prepare", { notes: text, case_id: forRefine ? currentCase : null,
                                                follow_up_of: forRefine ? null : followUpOf });
       items = data.items.map((i) => ({ ...i, short: i.short || i.display }));
-      renderWarnings(data.warnings);
-      showDetails(data.warnings.length > 0 || !residentReady());  // open only when something needs attention
+      const needs = data.needs || data.warnings;  // (an older home PC sends only "warnings")
+      renderWarnings(needs, data.needs ? data.handled : []);
+      const ready = needs.length === 0 && residentReady();
+      showDetails(!ready);  // open only when something needs attention
       stop();
       setStatus(statusId, "");
       $("hidePanel").classList.remove("hidden");
       $("sendButton").textContent = forRefine ? "Send and refine" : "Send and draft";
       renderItems();
       $("hidePanel").scrollIntoView({ behavior: "smooth" });
+      if (ready) await sendNow(true);  // nothing needs the writer: draft straight away
     } catch (e) {
       stop();
       setStatus(statusId, e.message, "error");
@@ -771,13 +790,14 @@
   $("answers").addEventListener("input", () => { if (mode === "refine") updatePreview(); });
 
   // ---------- step 2 -> 3 ----------
-  $("sendButton").addEventListener("click", async () => {
+  $("sendButton").addEventListener("click", () => sendNow(false));
+  async function sendNow(auto) {
     const resident = items.find((i) => i.label === "[RESIDENT]");
     if (!resident) return setStatus("sendStatus", "Mark who the resident is first.", "error");
     if (!titleOf(resident.display)) { showDetails(true); return setStatus("sendStatus", "Choose Mr or Ms for the resident.", "error"); }
     if (mode === "refine" && !okToLeave()) return;  // the refined draft replaces the letter on screen
     busy(true);
-    const stop = withTimer("sendStatus", "Drafting... usually 10-40 seconds.");
+    const stop = withTimer("sendStatus", (auto ? "Nothing needs your attention, so drafting now... " : "Drafting... ") + "usually 10-40 seconds.");
     try {
       const data = mode === "refine"
         ? await api("/api/refine", { case_id: currentCase, answers: $("answers").value, items })
@@ -794,6 +814,15 @@
     } finally {
       busy(false);
     }
+  }
+  // After a draft: look at what was hidden, change it, and draft again if something was wrong.
+  $("showHiddenButton").addEventListener("click", () => {
+    mode = "draft";
+    $("sendButton").textContent = "Send and draft again";
+    $("hidePanel").classList.remove("hidden");
+    showDetails(true);
+    renderItems();
+    $("hidePanel").scrollIntoView({ behavior: "smooth" });
   });
 
   // ---------- show letters ----------
@@ -930,10 +959,15 @@
       raw.value = data.output || "";
       box.appendChild(raw);
     }
+    $("moreInfo").value = data.more_info || "";
+    $("moreInfoBlock").classList.toggle("hidden", !data.more_info);
+    $("moreInfoCopy").innerHTML = "";
+    $("moreInfoCopy").appendChild(copyButton("Copy more info", () => $("moreInfo").value));
+    $("showHiddenButton").classList.toggle("hidden", !items.length);
     $("judgements").textContent = data.judgements || "";
     $("judgementsBox").classList.toggle("hidden", !data.judgements);
     $("resultPanel").classList.remove("hidden");
-    box.querySelectorAll("textarea").forEach(fitHeight);
+    $("resultPanel").querySelectorAll("textarea.output").forEach(fitHeight);
     $("resultPanel").scrollIntoView({ behavior: "smooth" });
     if (data.versions) renderTrail(data); else loadTrail(data.case_id);
   }
@@ -1124,6 +1158,7 @@
       setFollowUpMode(!!data.follow_up);
       if (data.follow_up) fillFollowUp(data.notes); else $("notes").value = data.notes;
       (data.versions || []).forEach((v) => appendAnswers(v.answers, v.time));
+      items = (data.items || []).map((i) => ({ ...i, short: i.short || i.display }));
       showTab("draftView");
       showResult(data);
     } catch (e) {
