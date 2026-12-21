@@ -72,9 +72,12 @@
     .letter-block { border-top: 1px solid var(--border); padding-top: 6px; margin-top: 12px; }
     .recipient { font-weight: 700; font-size: 1.05rem; }
     details summary { cursor: pointer; font-weight: 700; margin-top: 12px; }
-    .cheatsheet { margin-top: 8px; }
-    .cheatsheet ul { margin: 8px 0 0; padding-left: 20px; }
-    .cheatsheet li { margin-bottom: 6px; }
+    .guide { max-width: 720px; }
+    .guide h3 { margin: 22px 0 6px; }
+    .guide ul { margin: 6px 0 0; padding-left: 20px; }
+    .guide li { margin-bottom: 5px; }
+    .guide pre { margin: 8px 0; padding: 10px 12px; background: var(--surface-soft); border: 1px solid var(--border);
+                 border-radius: 8px; font-family: Consolas, Menlo, monospace; font-size: .9rem; white-space: pre-wrap; }
     code { background: var(--surface-soft); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; font-size: .88em; }
     .trail-item { border: 1px solid var(--border); border-radius: 9px; padding: 8px 12px; margin-top: 8px; background: var(--surface-soft); }
     .trail-item summary { font-weight: 600; margin: 0; }
@@ -161,12 +164,12 @@
         <button type="button" id="modeNew" class="seg on">New case</button>
         <button type="button" id="modeFollow" class="seg">Follow-up</button>
       </div>
-      <label class="tick" style="margin-top:10px"><input id="referralTick" type="checkbox"> <span>Return to @registration <span class="note">(no agency letter: a write-up of everything gathered, for the seniors, vetters and MP to decide)</span></span></label>
+      <label class="tick" style="margin-top:10px"><input id="referralTick" type="checkbox"> <span>Return to @registration</span></label>
       <label for="notes" id="notesLabel">Paste or type the notes</label>
       <textarea id="notes" maxlength="20000" spellcheck="true"></textarea>
       <button id="fuToggle" type="button" class="small hidden">Use four separate boxes instead</button>
       <div id="followUpBoxes" class="hidden">
-        <label for="fuPrev">Previously - the earlier letter <span class="note">(paste it in; delete anything less important)</span></label>
+        <label for="fuPrev">Previously - the earlier letter</label>
         <textarea id="fuPrev" class="fu" maxlength="20000" spellcheck="true" placeholder="lives far from bus stops, mobility issues, appealed for a bus stop near her flat"></textarea>
         <label for="fuReply">Agency reply</label>
         <textarea id="fuReply" class="fu" maxlength="20000" spellcheck="true" placeholder="lta says no changes until the next review (leave empty if no reply yet)"></textarea>
@@ -187,7 +190,7 @@
       <div id="hideSummary" class="summary"></div>
       <button id="toggleDetails" type="button" class="small">Show the full list and exactly what will be sent</button>
       <div id="hideDetails">
-      <p class="note">Everything in this list is replaced by its label before sending. Fix anything that is wrong, remove anything that should stay, and add anything that was missed. The resident must have a title.</p>
+      <p class="note">Everything in this list is replaced by its label before sending. The resident must have a title.</p>
       <div class="item-head"><span>In the notes</span><span>Label</span><span>He / she</span><span>Name in the letter (first / later)</span><span></span></div>
       <div id="itemsList" class="items"></div>
       <div class="add">
@@ -240,7 +243,6 @@
 
       <details id="refineBox" class="fold">
         <summary>Refine with the resident's answers</summary>
-        <p class="note">Type what the resident told you. It goes through the same name check before sending.</p>
         <textarea id="answers" maxlength="20000" spellcheck="true" placeholder="e.g. rejection letter dated 12 feb 2026, applied alone..."></textarea>
         <div class="row"><button id="refineCheckButton" class="primary" type="button">Process Identities</button></div>
         <p id="refineStatus" class="status" role="status" aria-live="polite"></p>
@@ -248,13 +250,11 @@
 
       <details id="judgementsBox" class="fold">
         <summary>How the AI read the notes</summary>
-        <p class="note">The AI's own notes on the tricky points, not part of the letter. Shown exactly as it wrote them: it only ever saw labels like [RESIDENT], never the real names.</p>
         <div id="judgements" class="preview"></div>
       </details>
 
       <details id="trailBox" class="fold hidden">
         <summary>Case trail (original notes and earlier versions)</summary>
-        <p class="note">The original notes and every earlier version, with the answers that led to each change. Click to unfold.</p>
         <div id="trail"></div>
       </details>
     </section>
@@ -267,7 +267,6 @@
         <h2>Saved cases</h2>
         <button id="refreshCasesButton" type="button" class="small">Refresh</button>
       </div>
-      <p class="note">Saved on the home PC only. Click a case to open it.</p>
       <input id="caseSearch" type="search" placeholder="Search by name, agency or date" autocomplete="off">
       <div id="caseList" class="case-list"></div>
     </section>
@@ -277,7 +276,7 @@
     <div id="vettedView" class="hidden">
     <section class="panel">
       <h2>Vetted letters</h2>
-      <p class="note">For approved letters written by others, to study what good letters look like. Paste one letter at a time. Everything stays on the home PC: nothing here is sent to the online AI. <span id="vettedCount"></span></p>
+      <p class="note"><span id="vettedCount"></span></p>
       <label for="vettedRecipient">Recipient, as shown in the MPS system (optional)</label>
       <input id="vettedRecipient" type="text" autocomplete="off" placeholder="e.g. M-CEO-HDB">
       <label for="vettedLetter">The approved letter</label>
@@ -289,7 +288,7 @@
       <p id="vettedStatus" class="status" role="status" aria-live="polite"></p>
       <div id="vettedResult" class="hidden">
         <label>What will be filed for study</label>
-        <p class="note">Read it through. <b>Click any word that still identifies someone</b> (a name, a place, a number) and it is hidden everywhere in the letter. The original is kept on the home PC as well.</p>
+        <p class="note">Read it through. <b>Click any word that still identifies someone</b> (a name, a place, a number) and it is hidden everywhere in the letter.</p>
         <div id="vettedMasked" class="preview" style="max-height:none"></div>
         <p id="vettedExtra" class="note"></p>
         <div class="row" style="margin-top:10px">
@@ -303,7 +302,6 @@
     <div id="ideasView" class="hidden">
     <section class="panel">
       <h2>Suggested improvements to MPS</h2>
-      <p class="note">Your own ideas for making the sessions run better, noted as they come to you. Kept on the home PC. Please leave out residents' names and details.</p>
       <label for="ideaText">New suggestion</label>
       <textarea id="ideaText" autocomplete="off" maxlength="2000" style="min-height:90px"></textarea>
       <div class="row" style="margin-top:10px">
@@ -317,25 +315,47 @@
 
     <!-- GUIDE -->
     <div id="guideView" class="hidden">
-    <section class="panel cheatsheet">
-      <h2>How to write case notes</h2>
-        <ul class="note">
-          <li><b>Define everything to hide with "role = name"</b>, one per line, anywhere in the notes:<br>
-            <code>resident = mr ahmad bin ali, SC, 45, S7712345A</code><br>
-            <code>wife = ms shirley / shirl, spr, 26</code><br>
-            <code>boss = mr ah tiong</code> &nbsp; <code>agent = alex tan, m</code><br>
-            <code>son's school = west grove secondary</code> &nbsp; <code>workplace = cck best ktv</code></li>
-          <li><b>Use "=" only for this.</b> For other notes write "work: singer" or "letters - hdb, sso".</li>
-          <li><b>The name is everything before the first comma.</b> Details after it (SC/PR, age, job) stay visible to the AI.</li>
-          <li><b>Other spellings or short forms go before the comma, after "/"</b>: <code>wife = ms shirley / shirl</code>.</li>
-          <li><b>Title gives he/she</b> (mr / ms - never mdm). No title? Add "m" or "f": <code>agent = alex tan, m</code>. The resident always needs a title.</li>
-          <li><b>Schools, workplaces, clinics, condos and addresses get their own line</b>, not a detail on someone else's line.</li>
-          <li><b>Numbers are hidden automatically</b>: NRIC/FIN, phone, email, DOB, postal code, unit, UEN, car plate, long numbers.</li>
-          <li><b>Names that are everyday words</b> (May, Hope, Mark…): write them with a title or "@" in the notes: <code>ms may</code> or <code>@may</code>.</li>
-          <li>Countries and government agencies (HDB, ICA, SSO…) are never hidden.</li>
-          <li><b>Cases we do not send to an agency:</b> tick "Return to @registration" above the notes (or write <code>write back to MP</code> or <code>return to registration</code> on a line of the notes). You get one write-up of everything gathered, headed "[Notes from interview with resident for referral and further action]", with a line listing who attended (the <code>role = name</code> lines at the very top of the notes) and no request to an agency. Copy it to the @registration mailbox as usual.</li>
-          <li><b>Follow-up cases:</b> click "Follow-up" at the top of the notes. It marks the case as a follow-up and adds your usual headings to the notes box: paste the earlier letter under "previous letter to ... dated ...:", the reply under "... replied on ...:", then type what is new. Keep the <code>role = name</code> lines at the top. (Writing "follow up" in ordinary notes also works. "Use four separate boxes instead" is there for when the parts are hard to tell apart.)</li>
-        </ul>
+    <section class="panel guide">
+      <h2>Guide</h2>
+
+      <h3>1. Start with who is involved</h3>
+      <p>One line per person at the top of the notes, written as <code>role = name</code>. Everyone listed here is hidden from the online AI and put back in the letter.</p>
+      <pre>resident = mr tan ah low, S1234567A, 91234567
+resident's son = mr tan see leng
+contractor = mr raju</pre>
+      <ul>
+        <li>Give each person a title, Mr or Ms. The resident must have one.</li>
+        <li>NRIC, phone and similar details go after a comma on that person's line. They appear in brackets in the letter.</li>
+        <li>To set how the letter refers to someone: <code>resident = tan ah low, Mr Tan</code></li>
+        <li>For a nickname or another spelling: <code>wife = ms shirley / shirl</code></li>
+        <li>If a name is also an everyday word (May, Joy, Mark), always write it with its title in the notes: <code>ms may</code></li>
+      </ul>
+
+      <h3>2. Then the notes</h3>
+      <ul>
+        <li>Type them as you take them. Short lines are fine.</li>
+        <li>An instruction to the drafter goes on a line of its own: <code>write to tc</code>, <code>no letter to hdb</code>, <code>cc ema</code>.</li>
+        <li>HDB matters other than carparks get two letters, one to HDB and one to MND, unless you say otherwise.</li>
+      </ul>
+
+      <h3>3. Follow-up cases</h3>
+      <ul>
+        <li>Click <b>Follow-up</b>. Paste the earlier letter and the agency's reply under their headings, then type what is new.</li>
+        <li>Keep the <code>role = name</code> lines at the top.</li>
+      </ul>
+
+      <h3>4. Cases not sent to an agency</h3>
+      <ul>
+        <li>Tick <b>Return to @registration</b>, or write <code>write back to MP</code> on a line of the notes.</li>
+        <li>You get one write-up of everything gathered, with a line listing everyone named at the top of the notes as in attendance.</li>
+      </ul>
+
+      <h3>5. After the draft</h3>
+      <ul>
+        <li>Edit the letter in its box. <b>Save as final</b> keeps your version.</li>
+        <li><b>Writer to verify</b> lists what to ask the resident. Type the answers under <b>Refine with the resident's answers</b> to redraft.</li>
+        <li><b>Show what was hidden</b> lets you change what is hidden and draft again.</li>
+      </ul>
     </section>
     </div>
   </div>
@@ -356,7 +376,7 @@
 
   const $ = (id) => document.getElementById(id);
 
-  // ---------- tabs: Draft | Saved cases | Guide ----------
+  // ---------- tabs ----------
   function showTab(id) {
     ["draftView", "casesView", "vettedView", "ideasView", "guideView"].forEach((v) => $(v).classList.toggle("hidden", v !== id));
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === id));
