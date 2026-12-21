@@ -151,6 +151,7 @@
         <button type="button" id="modeNew" class="seg on">New case</button>
         <button type="button" id="modeFollow" class="seg">Follow-up</button>
       </div>
+      <label class="tick" style="margin-top:10px"><input id="referralTick" type="checkbox"> <span>Return to @registration <span class="note">(no agency letter: a write-up of everything gathered, for the seniors, vetters and MP to decide)</span></span></label>
       <label for="notes" id="notesLabel">Paste or type the notes</label>
       <textarea id="notes" maxlength="20000" spellcheck="true"></textarea>
       <button id="fuToggle" type="button" class="small hidden">Use four separate boxes instead</button>
@@ -306,6 +307,7 @@
           <li><b>Numbers are hidden automatically</b>: NRIC/FIN, phone, email, DOB, postal code, unit, UEN, car plate, long numbers.</li>
           <li><b>Names that are everyday words</b> (May, Hope, Mark…): write them with a title or "@" in the notes: <code>ms may</code> or <code>@may</code>.</li>
           <li>Countries and government agencies (HDB, ICA, SSO…) are never hidden.</li>
+          <li><b>Cases we do not send to an agency:</b> tick "Return to @registration" above the notes (or write <code>write back to MP</code> or <code>return to registration</code> on a line of the notes). You get one write-up of everything gathered, headed "[Notes from interview with resident for referral and further action]", with a line listing who attended (the <code>role = name</code> lines at the very top of the notes) and no request to an agency. Copy it to the @registration mailbox as usual.</li>
           <li><b>Follow-up cases:</b> click "Follow-up" at the top of the notes. It marks the case as a follow-up and adds your usual headings to the notes box: paste the earlier letter under "previous letter to ... dated ...:", the reply under "... replied on ...:", then type what is new. Keep the <code>role = name</code> lines at the top. (Writing "follow up" in ordinary notes also works. "Use four separate boxes instead" is there for when the parts are hard to tell apart.)</li>
         </ul>
     </section>
@@ -423,6 +425,7 @@
     $("notes").value = ""; $("answers").value = ""; $("addText").value = "";
     FU_BOXES.forEach(([id]) => { $(id).value = ""; });
     items = []; currentCase = null; mode = "draft"; followUpOf = null;
+    $("referralTick").checked = false;
     renderWarnings([]); renderItems();
     $("hidePanel").classList.add("hidden");
     $("resultPanel").classList.add("hidden");
@@ -866,7 +869,7 @@
     try {
       const data = mode === "refine"
         ? await api("/api/refine", { case_id: currentCase, answers: $("answers").value, items })
-        : await api("/api/draft", { notes: draftText(), items, follow_up: followUpMode, follow_up_of: followUpOf });
+        : await api("/api/draft", { notes: draftText(), items, follow_up: followUpMode, follow_up_of: followUpOf, referral: $("referralTick").checked });
       stop();
       setStatus("sendStatus", "");
       $("hidePanel").classList.add("hidden");
@@ -1276,6 +1279,7 @@
       clearDraft();
       const inBoxes = !!data.follow_up && /^\s*(?:previously|agency reply|changes since last letter|current letter):/im.test(data.notes);
       setFollowUpMode(!!data.follow_up, inBoxes);
+      $("referralTick").checked = !!data.referral;
       if (inBoxes) fillFollowUp(data.notes); else $("notes").value = data.notes;
       (data.versions || []).forEach((v) => appendAnswers(v.answers, v.time));
       items = (data.items || []).map((i) => ({ ...i, short: i.short || i.display }));
