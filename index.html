@@ -105,6 +105,17 @@
     details.fold { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 2px; }
     #caseSearch { margin-top: 4px; }
     footer { color: var(--muted); font-size: .82rem; padding: 0 4px; }
+    /* log-in screen: a small centred card */
+    #loginPanel { max-width: 340px; margin: 14vh auto 0; padding: 36px 32px 28px; text-align: center;
+                  box-shadow: 0 8px 30px rgba(0, 0, 0, .08); }
+    #loginPanel h1 { font-size: 1.35rem; letter-spacing: .01em; margin: 0 0 22px; }
+    #loginView { display: grid; gap: 12px; }
+    #accessKey { text-align: center; font-size: 1.15rem; letter-spacing: .35em; min-height: 46px; }
+    #accessKey::placeholder { letter-spacing: .12em; font-size: .95rem; }
+    #accessKey:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+    #connectButton { width: 100%; min-height: 44px; }
+    #connectStatus { font-size: .9rem; margin-top: 14px; }
+    #connectStatus:empty { display: none; }
     @media (max-width: 720px) {
       body { padding: 12px 12px 30px; }
       .item, .item-head { grid-template-columns: 1fr 1fr; }
@@ -120,10 +131,8 @@
     <h1>MPS Assistant</h1>
     <!-- A real form, so the phone keyboard's Go / Enter key logs in. -->
     <form id="loginView" autocomplete="off">
-      <label for="accessKey">PIN</label>
-      <input id="accessKey" type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off" spellcheck="false" placeholder="Enter your MPS PIN">
-      <div class="row"><button id="connectButton" class="primary" type="submit">Log in</button></div>
-      <p class="note">You are logged out automatically after 10 minutes without activity, and anything unsaved on screen is cleared. Press "Log out" or close the tab when you finish.</p>
+      <input id="accessKey" type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off" spellcheck="false" placeholder="PIN" aria-label="PIN">
+      <button id="connectButton" class="primary" type="submit">Log in</button>
     </form>
     <p id="connectStatus" class="status" role="status" aria-live="polite"></p>
   </header>
