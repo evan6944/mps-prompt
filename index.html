@@ -1301,21 +1301,44 @@
       const row = document.createElement("div");
       row.className = "caserow";
       row.style.marginTop = "8px";
-      const text = document.createElement("div");
-      text.className = "trail-item";
-      text.style.cssText = "flex:1;margin-top:0;white-space:pre-wrap";
+      row.style.alignItems = "flex-start";
       const when = document.createElement("span");
       when.className = "when";
+      when.style.cssText = "flex:none;padding-top:10px;white-space:nowrap";
       when.textContent = (n + 1) + ". " + r.created.slice(0, 10);
-      text.append(when, document.createTextNode(r.text));
+      // Each suggestion can be reworded in place. While its text differs from what is saved, the button
+      // beside it reads "Save"; otherwise it reads "Remove".
+      const text = document.createElement("textarea");
+      text.value = r.text;
+      text.maxLength = 2000;
+      text.autocomplete = "off";
+      text.style.cssText = "flex:1;min-height:0";
+      text.rows = Math.min(8, Math.max(2, Math.ceil(r.text.length / 70)));
       const x = document.createElement("button");
-      x.type = "button"; x.className = "remove"; x.textContent = "Remove";
+      x.type = "button";
+      const changed = () => text.value.trim() !== r.text;
+      const label = () => { const c = changed(); x.textContent = c ? "Save" : "Remove"; x.className = c ? "primary" : "remove"; x.style.cssText = "width:auto;flex:none"; };
+      label();
+      text.addEventListener("input", label);
       x.addEventListener("click", async () => {
-        if (!confirm("Remove this suggestion from the list?\n\n" + r.text)) return;
-        try { ideasRender((await api("/api/suggestions/" + encodeURIComponent(r.id) + "/remove", {})).suggestions); } catch (e) { setStatus("ideaStatus", e.message, "error"); }
+        try {
+          if (changed()) {
+            if (text.value.trim().length < 3) { setStatus("ideaStatus", "A suggestion cannot be empty. To take it off the list, undo your change and click Remove.", "error"); return; }
+            await api("/api/suggestions/" + encodeURIComponent(r.id) + "/edit", { text: text.value.trim() });
+            r.text = text.value.trim();  // only this row changes, so edits in progress on other rows are kept
+            label();
+            setStatus("ideaStatus", "Saved.");
+          } else {
+            if (!confirm("Remove this suggestion from the list?\n\n" + r.text)) return;
+            ideasRender((await api("/api/suggestions/" + encodeURIComponent(r.id) + "/remove", {})).suggestions);
+          }
+        } catch (e) { setStatus("ideaStatus", e.message, "error"); }
       });
-      row.append(text, x);
+      row.append(when, text, x);
       list.appendChild(row);
+      const grow = () => { text.style.height = "auto"; text.style.height = (text.scrollHeight + 4) + "px"; };  // show the whole suggestion
+      grow();
+      text.addEventListener("input", grow);
     });
   }
   async function ideasLoad() {
