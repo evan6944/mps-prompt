@@ -134,6 +134,7 @@
         <button type="button" class="tab on" data-tab="draftView">Draft</button>
         <button type="button" class="tab" data-tab="casesView">Saved cases</button>
         <button type="button" class="tab" data-tab="vettedView">Vetted letters</button>
+        <button type="button" class="tab" data-tab="ideasView">MPS suggestions</button>
         <button type="button" class="tab" data-tab="guideView">Guide</button>
       </nav>
       <button id="logoutButton" type="button" class="small">Log out</button>
@@ -289,6 +290,22 @@
     </section>
     </div>
 
+    <!-- SUGGESTED IMPROVEMENTS TO MPS -->
+    <div id="ideasView" class="hidden">
+    <section class="panel">
+      <h2>Suggested improvements to MPS</h2>
+      <p class="note">Your own ideas for making the sessions run better, noted as they come to you. Kept on the home PC. Please leave out residents' names and details.</p>
+      <label for="ideaText">New suggestion</label>
+      <textarea id="ideaText" autocomplete="off" maxlength="2000" style="min-height:90px"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button id="ideaAddButton" type="button" class="primary">Add to the list</button>
+        <button id="ideaCopyButton" type="button">Copy the whole list</button>
+      </div>
+      <p id="ideaStatus" class="status" role="status" aria-live="polite"></p>
+      <div id="ideaList" class="case-list"></div>
+    </section>
+    </div>
+
     <!-- GUIDE -->
     <div id="guideView" class="hidden">
     <section class="panel cheatsheet">
@@ -332,13 +349,14 @@
 
   // ---------- tabs: Draft | Saved cases | Guide ----------
   function showTab(id) {
-    ["draftView", "casesView", "vettedView", "guideView"].forEach((v) => $(v).classList.toggle("hidden", v !== id));
+    ["draftView", "casesView", "vettedView", "ideasView", "guideView"].forEach((v) => $(v).classList.toggle("hidden", v !== id));
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === id));
     window.scrollTo({ top: 0 });
   }
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
     if (t.dataset.tab === "casesView") loadCases();
     if (t.dataset.tab === "vettedView") vettedCountRefresh();
+    if (t.dataset.tab === "ideasView") ideasLoad();
     showTab(t.dataset.tab);
   }));
 
@@ -1270,6 +1288,52 @@
     } finally {
       busy(false);
     }
+  });
+
+  // ---------- the writer's own suggestions for improving MPS (a simple list kept on the home PC) ----------
+  let ideas = [];
+  function ideasRender(rows) {
+    ideas = rows || [];
+    const list = $("ideaList");
+    list.innerHTML = "";
+    if (!ideas.length) { list.textContent = "No suggestions yet."; return; }
+    ideas.forEach((r, n) => {
+      const row = document.createElement("div");
+      row.className = "caserow";
+      row.style.marginTop = "8px";
+      const text = document.createElement("div");
+      text.className = "trail-item";
+      text.style.cssText = "flex:1;margin-top:0;white-space:pre-wrap";
+      const when = document.createElement("span");
+      when.className = "when";
+      when.textContent = (n + 1) + ". " + r.created.slice(0, 10);
+      text.append(when, document.createTextNode(r.text));
+      const x = document.createElement("button");
+      x.type = "button"; x.className = "remove"; x.textContent = "Remove";
+      x.addEventListener("click", async () => {
+        if (!confirm("Remove this suggestion from the list?\n\n" + r.text)) return;
+        try { ideasRender((await api("/api/suggestions/" + encodeURIComponent(r.id) + "/remove", {})).suggestions); } catch (e) { setStatus("ideaStatus", e.message, "error"); }
+      });
+      row.append(text, x);
+      list.appendChild(row);
+    });
+  }
+  async function ideasLoad() {
+    try { ideasRender((await api("/api/suggestions")).suggestions); } catch (e) { setStatus("ideaStatus", e.message, "error"); }
+  }
+  $("ideaAddButton").addEventListener("click", async () => {
+    const text = $("ideaText").value.trim();
+    if (text.length < 3) { setStatus("ideaStatus", "Type the suggestion first.", "error"); return; }
+    try {
+      ideasRender((await api("/api/suggestions", { text })).suggestions);
+      $("ideaText").value = "";
+      setStatus("ideaStatus", "Added.");
+    } catch (e) { setStatus("ideaStatus", e.message, "error"); }
+  });
+  $("ideaCopyButton").addEventListener("click", async () => {
+    const all = ideas.map((r, n) => (n + 1) + ". " + r.text).join("\n");
+    try { await navigator.clipboard.writeText(all); setStatus("ideaStatus", "Copied " + ideas.length + " suggestion(s)."); }
+    catch (e) { setStatus("ideaStatus", "Could not copy automatically - select the text and copy it by hand.", "error"); }
   });
 
   async function openCase(id) {
