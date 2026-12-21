@@ -379,10 +379,16 @@
     const headers = { "X-MPS-Key": accessKey };
     if (body) headers["Content-Type"] = "application/json";
     let response;
-    try {
-      response = await fetch(API_BASE + path, { method: method || (body ? "POST" : "GET"), headers, body: body ? JSON.stringify(body) : undefined });
-    } catch (e) {
-      throw new Error("Cannot reach the home PC. Is it switched on with the MPS server running?");
+    // The home PC's server sometimes restarts (an update, or its keep-alive check). That takes under a minute,
+    // so a request that cannot get through is tried again quietly before any error is shown.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        response = await fetch(API_BASE + path, { method: method || (body ? "POST" : "GET"), headers, body: body ? JSON.stringify(body) : undefined });
+        break;
+      } catch (e) {
+        if (attempt >= 8) throw new Error("Cannot reach the home PC after trying for about 40 seconds. Is it switched on with the MPS server running? Your notes are still on this page - try again in a minute.");
+        await new Promise((r) => setTimeout(r, 5000));
+      }
     }
     let data = null;
     try { data = await response.json(); } catch (e) { /* no body */ }
