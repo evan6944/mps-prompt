@@ -152,8 +152,9 @@
       </div>
       <label for="notes" id="notesLabel">Paste or type the notes</label>
       <textarea id="notes" maxlength="20000" spellcheck="true"></textarea>
+      <button id="fuToggle" type="button" class="small hidden">Use four separate boxes instead</button>
       <div id="followUpBoxes" class="hidden">
-        <label for="fuPrev">Previously - what the earlier letter covered <span class="note">(filled in from a saved case; delete anything less important)</span></label>
+        <label for="fuPrev">Previously - the earlier letter <span class="note">(paste it in; delete anything less important)</span></label>
         <textarea id="fuPrev" class="fu" maxlength="20000" spellcheck="true" placeholder="lives far from bus stops, mobility issues, appealed for a bus stop near her flat"></textarea>
         <label for="fuReply">Agency reply</label>
         <textarea id="fuReply" class="fu" maxlength="20000" spellcheck="true" placeholder="lta says no changes until the next review (leave empty if no reply yet)"></textarea>
@@ -213,7 +214,6 @@
       <div id="letters"></div>
       <div class="row">
         <button id="saveFinalButton" type="button" class="small">Save as final (my edited version)</button>
-        <button id="followUpButton" type="button" class="small">Start a follow-up letter from this case</button>
         <button id="showHiddenButton" type="button" class="small">Show what was hidden</button>
       </div>
       <p id="finalStatus" class="status" role="status" aria-live="polite"></p>
@@ -279,8 +279,7 @@
           <li><b>Numbers are hidden automatically</b>: NRIC/FIN, phone, email, DOB, postal code, unit, UEN, car plate, long numbers.</li>
           <li><b>Names that are everyday words</b> (May, Hope, Mark…): write them with a title or "@" in the notes: <code>ms may</code> or <code>@may</code>.</li>
           <li>Countries and government agencies (HDB, ICA, SSO…) are never hidden.</li>
-          <li><b>Follow-up cases:</b> choose "Follow-up" at the top of the notes and fill in the boxes: what the earlier letter covered, the agency's reply, what has changed, and what is new in this letter. Put the <code>role = name</code> lines and the earlier letter's date and reference in the first box. (Writing "follow up" in ordinary notes also works.)</li>
-          <li><b>Follow-up on a case drafted here:</b> open it under "Saved cases" and click "Start a follow-up letter from this case" - the earlier letter is filled in for you.</li>
+          <li><b>Follow-up cases:</b> click "Follow-up" at the top of the notes. It marks the case as a follow-up and adds your usual headings to the notes box: paste the earlier letter under "previous letter to ... dated ...:", the reply under "... replied on ...:", then type what is new. Keep the <code>role = name</code> lines at the top. (Writing "follow up" in ordinary notes also works. "Use four separate boxes instead" is there for when the parts are hard to tell apart.)</li>
         </ul>
     </section>
     </div>
@@ -315,28 +314,57 @@
 
   // ---------- new case / follow-up ----------
   const FU_BOXES = [["fuPrev", "previously:"], ["fuReply", "agency reply:"], ["fuChanges", "changes since last letter:"], ["fuNow", "current letter:"]];
-  function setFollowUpMode(on) {
+  const FU_SKELETON = "follow up case\n\nprevious letter to AGENCY dated DATE:\n\n\nAGENCY replied on DATE:\n\n\nnow:\n";
+  let fuFourBoxes = false;  // follow-up typed in four separate boxes instead of the one notes box
+  function setFollowUpMode(on, boxes) {
     followUpMode = on;
+    fuFourBoxes = !!(on && boxes);
     $("modeNew").classList.toggle("on", !on);
     $("modeFollow").classList.toggle("on", on);
-    $("followUpBoxes").classList.toggle("hidden", !on);
-    $("notesLabel").textContent = on ? "Names, and the earlier letter's date and reference" : "Paste or type the notes";
-    $("notes").placeholder = on
+    $("followUpBoxes").classList.toggle("hidden", !fuFourBoxes);
+    $("fuToggle").classList.toggle("hidden", !on);
+    $("fuToggle").textContent = fuFourBoxes ? "Use one box instead" : "Use four separate boxes instead";
+    $("notesLabel").textContent = fuFourBoxes ? "Names, and the earlier letter's date and reference" : "Paste or type the notes";
+    $("notes").placeholder = fuFourBoxes
       ? "previous letter dated 1 aug 2026, our reference ABC-KK3-2-244\nresident = ms lee siew chin\nnursing home = ren ci"
       : "resident = mr tan ah kow, SC, 45, S1234567A\nwife = ms lim mei ling / mei ling, spr, 40\nboss = mr ah tiong\nworkplace = abc logistics\n\nnotes as usual...";
-    $("notes").style.minHeight = on ? "110px" : "";
+    $("notes").style.minHeight = fuFourBoxes ? "110px" : "";
   }
+  // Switching between one box and four moves the text across, so nothing typed is lost.
+  $("fuToggle").addEventListener("click", () => {
+    if (fuFourBoxes) {
+      const all = draftText();
+      setFollowUpMode(true, false);
+      FU_BOXES.forEach(([id]) => { $(id).value = ""; });
+      $("notes").value = all;
+    } else {
+      const all = $("notes").value;
+      setFollowUpMode(true, true);
+      fillFollowUp(all);
+    }
+    document.querySelectorAll("#notesPanel textarea").forEach(fitHeight);
+    updatePreview();
+  });
   $("modeNew").addEventListener("click", () => setFollowUpMode(false));
   $("modeFollow").addEventListener("click", () => {
-    // With a finished letter on screen, "Follow-up" starts one from it (earlier letter filled in).
-    if (!followUpMode && currentCase && lastOutput && !$("resultPanel").classList.contains("hidden")) return startFollowUp(true);
-    setFollowUpMode(true);
+    // "Follow-up" only marks the case as a follow-up and lays out the writer's own headings in the one notes box.
+    // The earlier letter and the reply are pasted in by the writer (they may have changed since anything saved here).
+    if (followUpMode) return;
+    setFollowUpMode(true, false);
+    if (!/previous letter/i.test($("notes").value)) {
+      const head = $("notes").value.trimEnd();
+      $("notes").value = (head ? head + "\n" : "resident = \n") + FU_SKELETON;
+      fitHeight($("notes"));
+      updatePreview();
+    }
+    $("notes").focus();
   });
   setFollowUpMode(false);
 
   // What is sent for a new draft: the notes, plus the follow-up boxes under their headings.
   function draftText() {
     if (!followUpMode) return $("notes").value;
+    if (!fuFourBoxes) return (/follow[\s-]?up/i.test($("notes").value) ? "" : "follow up case\n") + $("notes").value;
     let head = $("notes").value.trim();
     if (!/follow[\s-]?up/i.test(head)) head = "follow up case\n" + head;
     const parts = [head];
@@ -347,12 +375,15 @@
   // A saved follow-up case: put each part back in its box.
   function fillFollowUp(notes) {
     const heads = [["fuPrev", /^\s*previously\b[^:\n]*:[ \t]*/i], ["fuReply", /^\s*agency reply\b[^:\n]*:[ \t]*/i],
-                   ["fuChanges", /^\s*changes since\b[^:\n]*:[ \t]*/i], ["fuNow", /^\s*(?:current|this) letter\b[^:\n]*:[ \t]*/i]];
+                   ["fuChanges", /^\s*changes since\b[^:\n]*:[ \t]*/i], ["fuNow", /^\s*(?:(?:current|this) letter|now)\b[^:\n]*:[ \t]*/i]];
+    // The writer's own headings keep their line (it carries the agency and the date) and open the matching box.
+    const own = [["fuPrev", /^\s*previous letter\b/i], ["fuReply", /^\s*\S[^\n]{0,40}\breplied\b/i]];
     const out = { notes: [], fuPrev: [], fuReply: [], fuChanges: [], fuNow: [] };
     let current = "notes";
     notes.split("\n").forEach((line) => {
       const hit = heads.find(([, re]) => re.test(line));
       if (hit) { current = hit[0]; line = line.replace(hit[1], ""); if (!line.trim()) return; }
+      else { const mine = own.find(([, re]) => re.test(line)); if (mine) current = mine[0]; }
       out[current].push(line);
     });
     let head = out.notes.join("\n").trim().replace(/^follow[\s-]?up case\s*\n/i, "");
@@ -1035,9 +1066,6 @@
     $("notes").focus();
   });
 
-  // ---------- follow-up from the case on screen ----------
-  $("followUpButton").addEventListener("click", () => startFollowUp(true));
-
   // ---------- save the writer's edited letter(s) as the final version, for the record ----------
   $("saveFinalButton").addEventListener("click", async () => {
     if (!currentCase || !letterBoxes.length) return;
@@ -1051,36 +1079,13 @@
       setStatus("finalStatus", e.message, "error");
     }
   });
-  function startFollowUp(ask) {
-    if (!currentCase || !okToLeave()) return;
-    if (ask && !confirm("Start a new follow-up letter from this case? The notes box will be replaced (this case stays saved).")) return;
-    markEdited(false);
-    const id = currentCase;
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const drafted = id.slice(6, 8) + " " + months[Number(id.slice(4, 6)) - 1] + " " + id.slice(0, 4);
-    // The letters as shown on screen, so the writer's edits (or saved final version) are what is followed up.
-    const letters = letterBoxes.map((l) => "(to " + (l.recipient || "?") + ")\n" +
-      l.box.value.trim().replace(/\s*Please assist [^\n]*$/i, "")).join("\n\n");
-    const notes = $("notes").value;
-    clearDraft();
-    setFollowUpMode(true);
-    followUpOf = id;
-    $("notes").value = "previous letter dated " + drafted + " (date drafted - change to the date sent), our reference \n" +
-      notes.split("\n").filter((l) => /^\s*[a-z][a-z0-9 '’\/&()-]{0,40}?\s*=\s*\S/i.test(l)).join("\n");
-    $("fuPrev").value = letters;
-    [$("notes"), $("fuPrev")].forEach(fitHeight);
-    setStatus("notesStatus", "Follow-up started. The earlier letter is under \"Previously\" - delete anything less important. Then fill in the agency reply, the changes and what is new, and press Process Identities.");
-    window.scrollTo({ top: 0 });
-    $("fuReply").focus();
-  }
-
   // Answers given on refinement are kept with the notes, labelled, so the whole case reads in one place.
   function answersBlock(answers, when) {
     return "resident's answers (added " + (when || new Date().toISOString()).slice(0, 10) + "):\n" + answers.trim();
   }
   function appendAnswers(answers, when) {
     if (!answers || !answers.trim()) return;
-    const box = followUpMode ? $("fuNow") : $("notes");
+    const box = fuFourBoxes ? $("fuNow") : $("notes");
     box.value = (box.value.trim() ? box.value.trimEnd() + "\n\n" : "") + answersBlock(answers, when);
   }
 
@@ -1161,8 +1166,9 @@
     try {
       const data = await api("/api/cases/" + encodeURIComponent(id));
       clearDraft();
-      setFollowUpMode(!!data.follow_up);
-      if (data.follow_up) fillFollowUp(data.notes); else $("notes").value = data.notes;
+      const inBoxes = !!data.follow_up && /^\s*(?:previously|agency reply|changes since last letter|current letter):/im.test(data.notes);
+      setFollowUpMode(!!data.follow_up, inBoxes);
+      if (inBoxes) fillFollowUp(data.notes); else $("notes").value = data.notes;
       (data.versions || []).forEach((v) => appendAnswers(v.answers, v.time));
       items = (data.items || []).map((i) => ({ ...i, short: i.short || i.display }));
       showTab("draftView");
